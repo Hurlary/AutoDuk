@@ -2,22 +2,24 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { SquaresMark } from '@/components/bits'
 import { cn } from '@/lib/utils'
 
-export type MktView = 'home' | 'how' | 'plans' | 'calculator' | 'faq' | 'contact'
+export type MktView = 'home' | 'how' | 'plans' | 'calculator' | 'faq' | 'affiliates' | 'contact'
 
 const NAV: { id: MktView; label: string }[] = [
   { id: 'how', label: 'How it works' },
   { id: 'plans', label: 'Plans' },
   { id: 'calculator', label: 'Calculator' },
   { id: 'faq', label: 'FAQ' },
+  { id: 'affiliates', label: 'Affiliates' },
   { id: 'contact', label: 'Contact' },
 ]
 
-export function MarketingShell({ view, onNavigate, onSignIn, onGetCovered, onStaff, children }: {
+export function MarketingShell({ view, onNavigate, onSignIn, onGetCovered, onStaff, onPartner, children }: {
   view: MktView
   onNavigate: (v: MktView) => void
   onSignIn: () => void
   onGetCovered: () => void
   onStaff: () => void
+  onPartner: () => void
   children: ReactNode
 }) {
   return (
@@ -106,6 +108,7 @@ export function MarketingShell({ view, onNavigate, onSignIn, onGetCovered, onSta
               <ul className="mt-4 space-y-2.5 text-[14px]">
                 <li><button onClick={onSignIn} className="u-link text-[#faf6ef]/85">Sign in</button></li>
                 <li><button onClick={onGetCovered} className="u-link text-[#faf6ef]/85">Get covered</button></li>
+                <li><button onClick={onPartner} className="u-link text-[#faf6ef]/85">Affiliate portal</button></li>
                 <li><button onClick={onStaff} className="u-link text-[#faf6ef]/50">Staff console</button></li>
               </ul>
             </div>

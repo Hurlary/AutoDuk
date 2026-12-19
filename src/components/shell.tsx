@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import {
-  Car, ClipboardCheck, LayoutDashboard, LogOut, Shield, TicketCheck, Users,
+  Car, ClipboardCheck, Handshake, LayoutDashboard, LogOut, Shield, TicketCheck, Users,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useStore } from '@/lib/store'
@@ -13,19 +13,22 @@ const NAV: { id: View; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'leads', label: 'Leads', icon: Users },
   { id: 'customers', label: 'Customers', icon: Car },
   { id: 'claims', label: 'Claims', icon: ClipboardCheck },
+  { id: 'affiliates', label: 'Affiliates', icon: Handshake },
   { id: 'tickets', label: 'Support', icon: TicketCheck },
 ]
 
 export function AppShell({ view, onNavigate, children, onSignedOut }: { view: View; onNavigate: (v: View) => void; children: ReactNode; onSignedOut?: () => void }) {
-  const { user, signOut, leads, claims, tickets } = useStore()
+  const { user, signOut, leads, claims, tickets, affiliates } = useStore()
   const openClaims = claims.filter((c) => !['paid', 'denied'].includes(c.status)).length
   const newLeads = leads.filter((l) => l.status === 'new').length
   const openTickets = tickets.filter((t) => t.status === 'open').length
+  const pendingAffiliates = affiliates.filter((a) => a.status === 'pending').length
 
   const badgeFor = (id: View): number | null => {
     if (id === 'leads') return newLeads || null
     if (id === 'claims') return openClaims || null
     if (id === 'tickets') return openTickets || null
+    if (id === 'affiliates') return pendingAffiliates || null
     return null
   }
 

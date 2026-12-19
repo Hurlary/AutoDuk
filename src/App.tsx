@@ -20,16 +20,26 @@ import { PlansPage } from '@/pages/marketing/PlansPage'
 import { CalculatorPage } from '@/pages/marketing/CalculatorPage'
 import { FaqPage } from '@/pages/marketing/FaqPage'
 import { ContactPage } from '@/pages/marketing/ContactPage'
+import { AffiliatesPage } from '@/pages/marketing/AffiliatesPage'
+import { AffiliateLogin } from '@/pages/affiliate/AffiliateLogin'
+import { AffiliateApply } from '@/pages/affiliate/AffiliateApply'
+import { AffiliateShell, type AffiliateView } from '@/pages/affiliate/AffiliateShell'
+import { AffiliateDashboard } from '@/pages/affiliate/AffiliateDashboard'
+import { AffiliateReferrals } from '@/pages/affiliate/AffiliateReferrals'
+import { AffiliatePayouts } from '@/pages/affiliate/AffiliatePayouts'
+import { AffiliateResources } from '@/pages/affiliate/AffiliateResources'
+import { AffiliatesPage as StaffAffiliatesPage } from '@/pages/Affiliates'
 import { Toaster } from '@/components/ui/sonner'
 
-export type View = 'dashboard' | 'leads' | 'customers' | 'claims' | 'tickets'
-type Mode = 'marketing' | 'staff-auth' | 'portal-auth' | 'portal-register'
+export type View = 'dashboard' | 'leads' | 'customers' | 'claims' | 'affiliates' | 'tickets'
+type Mode = 'marketing' | 'staff-auth' | 'portal-auth' | 'portal-register' | 'affiliate-auth' | 'affiliate-apply'
 
 function Inner() {
-  const { user, customer } = useStore()
+  const { user, customer, affiliate } = useStore()
   const [mode, setMode] = useState<Mode>('marketing')
   const [view, setView] = useState<View>('dashboard')
   const [portalView, setPortalView] = useState<PortalView>('dashboard')
+  const [affView, setAffView] = useState<AffiliateView>('dashboard')
   const [mktView, setMktView] = useState<MktView>('home')
   const [registerPlan, setRegisterPlan] = useState<number>(2)
 
@@ -51,8 +61,25 @@ function Inner() {
         {view === 'leads' && <LeadsPage />}
         {view === 'customers' && <CustomersPage />}
         {view === 'claims' && <ClaimsPage />}
+        {view === 'affiliates' && <StaffAffiliatesPage />}
         {view === 'tickets' && <TicketsPage />}
       </AppShell>
+    )
+  }
+
+  // affiliate portal (signed in)
+  if (affiliate) {
+    return (
+      <AffiliateShell
+        view={affView}
+        onNavigate={setAffView}
+        onSignedOut={() => { setMode('marketing'); setMktView('home'); window.scrollTo(0, 0) }}
+      >
+        {affView === 'dashboard' && <AffiliateDashboard onNavigate={setAffView} />}
+        {affView === 'referrals' && <AffiliateReferrals />}
+        {affView === 'payouts' && <AffiliatePayouts />}
+        {affView === 'resources' && <AffiliateResources />}
+      </AffiliateShell>
     )
   }
 
@@ -73,6 +100,12 @@ function Inner() {
 
   // signed out
   if (mode === 'staff-auth') return <LoginPage onBack={() => setMode('marketing')} />
+  if (mode === 'affiliate-apply') {
+    return <AffiliateApply onSignIn={() => setMode('affiliate-auth')} onBack={() => setMode('marketing')} />
+  }
+  if (mode === 'affiliate-auth') {
+    return <AffiliateLogin onApply={() => setMode('affiliate-apply')} onBack={() => setMode('marketing')} />
+  }
   if (mode === 'portal-register') {
     return (
       <RegisterPage
@@ -93,12 +126,19 @@ function Inner() {
       onSignIn={() => setMode('portal-auth')}
       onGetCovered={() => goRegister()}
       onStaff={() => setMode('staff-auth')}
+      onPartner={() => setMode('affiliate-auth')}
     >
       {mktView === 'home' && <HomePage onNavigate={goMarketing} onGetCovered={goRegister} />}
       {mktView === 'how' && <HowItWorksPage onGetCovered={goRegister} />}
       {mktView === 'plans' && <PlansPage onGetCovered={goRegister} onNavigate={goMarketing} />}
       {mktView === 'calculator' && <CalculatorPage onGetCovered={goRegister} />}
       {mktView === 'faq' && <FaqPage onNavigate={goMarketing} />}
+      {mktView === 'affiliates' && (
+        <AffiliatesPage
+          onApply={() => { setMode('affiliate-apply'); window.scrollTo(0, 0) }}
+          onPartnerSignIn={() => setMode('affiliate-auth')}
+        />
+      )}
       {mktView === 'contact' && <ContactPage />}
     </MarketingShell>
   )

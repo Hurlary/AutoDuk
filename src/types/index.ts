@@ -136,3 +136,57 @@ export interface Eligibility {
   yearlyLimitOk: boolean
   reasons: string[]
 }
+
+// ---------- Affiliate program ----------
+
+export type AffiliateStatus = 'pending' | 'active' | 'suspended'
+export type ReferralStatus = 'clicked' | 'signed_up' | 'converted' | 'churned'
+export type PayoutStatus = 'pending' | 'processing' | 'paid'
+export type PayoutMethod = 'paypal' | 'ach'
+
+export interface Affiliate {
+  id: string
+  name: string
+  email: string
+  /** Partner type: agent, creator, shop, etc. */
+  channel: 'insurance_agent' | 'content_creator' | 'repair_shop' | 'dealership' | 'other'
+  company?: string
+  /** Public referral code, e.g. DUK-TORQUE-24 */
+  code: string
+  status: AffiliateStatus
+  /** Fraction of the referred customer's monthly plan paid as commission */
+  commissionRate: number
+  /** Months a converted referral keeps earning commission */
+  commissionMonths: number
+  payoutEmail: string
+  payoutMethod: PayoutMethod
+  joinedAt: string
+}
+
+export interface Referral {
+  id: string
+  affiliateId: string
+  /** Display label for the referred visitor (may be anonymous until signup) */
+  label: string
+  status: ReferralStatus
+  /** Plan id once converted */
+  planId?: number
+  /** Months of commission already earned (0–12) */
+  monthsPaid: number
+  /** Commission dollars earned to date on this referral */
+  earned: number
+  createdAt: string
+  convertedAt?: string
+}
+
+export interface Payout {
+  id: string
+  affiliateId: string
+  amount: number
+  /** e.g. "Nov 2026" */
+  period: string
+  status: PayoutStatus
+  method: PayoutMethod
+  requestedAt: string
+  paidAt?: string
+}

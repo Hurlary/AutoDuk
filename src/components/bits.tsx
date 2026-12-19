@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
-import type { ClaimStatus, CustomerStatus, LeadStatus, TicketStatus } from '@/types'
+import type {
+  AffiliateStatus, ClaimStatus, CustomerStatus, LeadStatus, PayoutStatus,
+  ReferralStatus, TicketStatus,
+} from '@/types'
 
 /** 3x3 square-grid brand mark */
 export function SquaresMark({ className }: { className?: string }) {
@@ -35,9 +38,21 @@ const CHIP_STYLES: Record<string, string> = {
   open: 'bg-[#2e54fe]/10 text-[#2e54fe]',
   in_progress: 'bg-[#f99e76]/25 text-[#9a4a1f]',
   resolved: 'bg-[#2f7d4f]/12 text-[#2f7d4f]',
+  // affiliate statuses
+  pending: 'bg-[#ffbc95]/40 text-[#8a4a12]',
+  suspended: 'bg-[#c2402a]/10 text-[#c2402a]',
+  // referral statuses
+  clicked: 'bg-[#96908c]/15 text-[#6b6663]',
+  signed_up: 'bg-[#2e54fe]/10 text-[#2e54fe]',
+  churned: 'bg-[#96908c]/15 text-[#6b6663]',
+  // payout statuses
+  processing: 'bg-[#f99e76]/25 text-[#9a4a1f]',
 }
 
-export function StatusChip({ status, className }: { status: LeadStatus | ClaimStatus | CustomerStatus | TicketStatus; className?: string }) {
+type ChipStatus = LeadStatus | ClaimStatus | CustomerStatus | TicketStatus
+  | AffiliateStatus | ReferralStatus | PayoutStatus
+
+export function StatusChip({ status, className }: { status: ChipStatus; className?: string }) {
   return (
     <span className={cn(
       'inline-flex items-center gap-1.5 rounded-[3px] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em]',

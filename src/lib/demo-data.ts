@@ -1,6 +1,14 @@
-import type { Claim, Customer, Lead, Plan, StaffUser, Ticket } from '@/types'
+import type {
+  Affiliate, Claim, Customer, Lead, Payout, Plan, Referral, StaffUser, Ticket,
+} from '@/types'
 
 const d = (daysAgo: number) => new Date(Date.now() - daysAgo * 864e5).toISOString()
+
+// ---------- Affiliate program constants ----------
+export const COMMISSION_RATE = 0.30        // 30% of the referred plan, recurring
+export const COMMISSION_MONTHS = 12        // for the customer's first 12 months
+export const PAYOUT_THRESHOLD = 25         // minimum payable balance
+export const REF_BASE_URL = 'https://hurlary.github.io/AutoDuk/'
 
 export const PLANS: Plan[] = [
   { id: 1, name: 'Basic', monthlyPrice: 5, deductibleCoverage: 500 },
@@ -238,4 +246,72 @@ export const DEMO_TICKETS: Ticket[] = [
     message: 'Can I switch from Plus to Premium mid-month? We just bought a second car with a higher deductible.',
     status: 'resolved', assignedTo: 'u3', createdAt: d(6),
   },
+]
+
+// ---------- Affiliate program demo data ----------
+// Commission math: earned = COMMISSION_RATE × plan monthly price × monthsPaid (max COMMISSION_MONTHS)
+
+export const DEMO_AFFILIATES: Affiliate[] = [
+  {
+    id: 'a1', name: 'Marcus Webb', email: 'marcus@torqueandmiles.com',
+    channel: 'content_creator', company: 'Torque & Miles',
+    code: 'DUK-TORQUE-24', status: 'active',
+    commissionRate: COMMISSION_RATE, commissionMonths: COMMISSION_MONTHS,
+    payoutEmail: 'payouts@torqueandmiles.com', payoutMethod: 'paypal', joinedAt: d(201),
+  },
+  {
+    id: 'a2', name: 'Rosa Delgado', email: 'rosa@delgadoinsurance.com',
+    channel: 'insurance_agent', company: 'Delgado Insurance Group',
+    code: 'DUK-DELGADO', status: 'active',
+    commissionRate: COMMISSION_RATE, commissionMonths: COMMISSION_MONTHS,
+    payoutEmail: 'rosa@delgadoinsurance.com', payoutMethod: 'ach', joinedAt: d(342),
+  },
+  {
+    id: 'a3', name: 'Sam Whitaker', email: 'sam@quicklaneauto.com',
+    channel: 'repair_shop', company: 'QuickLane Auto Repair',
+    code: 'DUK-QUICKLANE', status: 'active',
+    commissionRate: COMMISSION_RATE, commissionMonths: COMMISSION_MONTHS,
+    payoutEmail: 'sam@quicklaneauto.com', payoutMethod: 'ach', joinedAt: d(118),
+  },
+  {
+    id: 'a4', name: 'Elena Vasquez', email: 'elena@peakmotors.com',
+    channel: 'dealership', company: 'Peak Motors Group',
+    code: 'DUK-PEAKMOTORS', status: 'pending',
+    commissionRate: COMMISSION_RATE, commissionMonths: COMMISSION_MONTHS,
+    payoutEmail: 'elena@peakmotors.com', payoutMethod: 'ach', joinedAt: d(2),
+  },
+  {
+    id: 'a5', name: 'Jay Moreno', email: 'jaym.drives@gmail.com',
+    channel: 'content_creator',
+    code: 'DUK-JAYM', status: 'suspended',
+    commissionRate: COMMISSION_RATE, commissionMonths: COMMISSION_MONTHS,
+    payoutEmail: 'jaym.drives@gmail.com', payoutMethod: 'paypal', joinedAt: d(260),
+  },
+]
+
+export const DEMO_REFERRALS: Referral[] = [
+  // Torque & Miles (a1)
+  { id: 'r1', affiliateId: 'a1', label: 'newsletter → /plans', status: 'converted', planId: 4, monthsPaid: 6, earned: 36.00, createdAt: d(187), convertedAt: d(184) },
+  { id: 'r2', affiliateId: 'a1', label: 'youtube review link', status: 'converted', planId: 2, monthsPaid: 3, earned: 9.00, createdAt: d(95), convertedAt: d(93) },
+  { id: 'r3', affiliateId: 'a1', label: 'youtube review link', status: 'signed_up', monthsPaid: 0, earned: 0, createdAt: d(9) },
+  { id: 'r4', affiliateId: 'a1', label: 'blog sidebar banner', status: 'clicked', monthsPaid: 0, earned: 0, createdAt: d(4) },
+  { id: 'r5', affiliateId: 'a1', label: 'blog sidebar banner', status: 'churned', planId: 3, monthsPaid: 5, earned: 22.50, createdAt: d(198), convertedAt: d(196) },
+  // Delgado Insurance (a2)
+  { id: 'r6', affiliateId: 'a2', label: 'client onboarding packet', status: 'converted', planId: 5, monthsPaid: 10, earned: 75.00, createdAt: d(305), convertedAt: d(303) },
+  { id: 'r7', affiliateId: 'a2', label: 'client onboarding packet', status: 'converted', planId: 4, monthsPaid: 12, earned: 72.00, createdAt: d(340), convertedAt: d(338) },
+  { id: 'r8', affiliateId: 'a2', label: 'email signature link', status: 'converted', planId: 2, monthsPaid: 1, earned: 3.00, createdAt: d(31), convertedAt: d(30) },
+  { id: 'r9', affiliateId: 'a2', label: 'email signature link', status: 'signed_up', monthsPaid: 0, earned: 0, createdAt: d(6) },
+  { id: 'r10', affiliateId: 'a2', label: 'client onboarding packet', status: 'clicked', monthsPaid: 0, earned: 0, createdAt: d(1) },
+  // QuickLane Auto Repair (a3)
+  { id: 'r11', affiliateId: 'a3', label: 'counter QR card', status: 'converted', planId: 2, monthsPaid: 2, earned: 6.00, createdAt: d(64), convertedAt: d(62) },
+  { id: 'r12', affiliateId: 'a3', label: 'counter QR card', status: 'clicked', monthsPaid: 0, earned: 0, createdAt: d(3) },
+  { id: 'r13', affiliateId: 'a3', label: 'invoice footer link', status: 'clicked', monthsPaid: 0, earned: 0, createdAt: d(2) },
+  // Jay Moreno (a5, suspended)
+  { id: 'r14', affiliateId: 'a5', label: 'forum signature', status: 'churned', planId: 1, monthsPaid: 4, earned: 6.00, createdAt: d(220), convertedAt: d(218) },
+]
+
+export const DEMO_PAYOUTS: Payout[] = [
+  { id: 'p1', affiliateId: 'a2', amount: 72.00, period: 'Oct 2026', status: 'paid', method: 'ach', requestedAt: d(36), paidAt: d(32) },
+  { id: 'p2', affiliateId: 'a1', amount: 45.00, period: 'Oct 2026', status: 'paid', method: 'paypal', requestedAt: d(34), paidAt: d(31) },
+  { id: 'p3', affiliateId: 'a2', amount: 30.00, period: 'Nov 2026', status: 'processing', method: 'ach', requestedAt: d(8) },
 ]

@@ -9,6 +9,7 @@ Internal CRM for AutoDuk's auto-insurance deductible subscription business — l
 - **Customers** — plans, tenure, vehicles, claim history; syncs from Stripe webhooks
 - **Claims** — review queue with automatic eligibility checks (3-month tenure + 1 claim / 12 months), document list, approve / deny / request-info with audit timeline
 - **Support** — shared inbox for contact-form tickets with assignment and status
+- **Affiliate program** — public program page with commission table and application form; partner portal (referral link with copy, click → signup → conversion funnel, referral ledger, payout requests + history, ready-made copy assets); staff console for approvals, suspensions, and the payout queue. Referral links (`?ref=CODE`) track clicks and attribute signups automatically. Commission: 30% of the referred plan for 12 months, $25 payout minimum.
 
 ## Stack
 
@@ -30,6 +31,11 @@ npm run dev
 5. Restart the dev server — the console hydrates from Supabase automatically
 
 Without env vars the app runs in **demo mode** with sample data that resets on reload.
+
+The affiliate program is a frontend-only demo. Applications, referral activity, and
+payout changes stay in browser memory and reset on refresh; they are not saved to
+Supabase, no real applications are submitted, and no commissions or payouts are
+processed. Use fictional details only. Stripe payment webhooks are not integrated.
 
 ## Deploy to GitHub Pages
 
