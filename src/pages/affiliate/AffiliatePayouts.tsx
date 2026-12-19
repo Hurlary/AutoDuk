@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from 'sonner'
+import { supabaseEnabled } from '@/lib/supabase'
 
 const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
@@ -30,12 +31,17 @@ export function AffiliatePayouts() {
       <div>
         <h1 className="text-[24px] font-semibold tracking-tight">Payouts</h1>
         <p className="mt-0.5 text-sm text-muted-foreground">
-          Balances pay out on the 15th of each month, or request one anytime past ${PAYOUT_THRESHOLD}.
+          Payout requests are manually reviewed. Request one when your verified balance reaches ${PAYOUT_THRESHOLD}.
         </p>
       </div>
 
       {/* Balance + request */}
       <section className="border border-border bg-card p-5">
+        {supabaseEnabled && (
+          <p role="note" className="mb-4 border border-border bg-secondary px-3 py-2.5 text-sm text-muted-foreground">
+            Commission balances are added by staff after sales are verified. Payouts are sent manually; this portal does not transfer money.
+          </p>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="grid grid-cols-3 gap-6">
             <InfoBlock label="Available">
@@ -52,9 +58,13 @@ export function AffiliatePayouts() {
             <Button
               className="rounded-[3px] font-semibold"
               disabled={!canRequest}
-              onClick={() => {
-                const p = requestPayout(affiliate.id)
-                if (p) toast.success('Payout requested', { description: `${money(p.amount)} · ${p.period} · lands within 3–5 business days.` })
+              onClick={async () => {
+                try {
+                  const p = await requestPayout(affiliate.id)
+                  if (p) toast.success('Payout requested', { description: `${money(p.amount)} · ${p.period} · pending manual review.` })
+                } catch (error) {
+                  toast.error(error instanceof Error ? error.message : 'Could not request payout')
+                }
               }}
             >
               Request payout
@@ -102,11 +112,16 @@ export function AffiliatePayouts() {
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-[15px] font-semibold">Payout settings</h2>
           <Button size="sm" variant="secondary" className="rounded-[3px]"
-            onClick={() => {
+            onClick={async () => {
               if (editing) {
                 if (!payoutEmail.includes('@')) return toast.error('Enter a valid payout email')
-                updateAffiliatePayout(affiliate.id, { payoutEmail: payoutEmail.trim(), payoutMethod: method })
-                toast.success('Payout settings saved')
+                try {
+                  await updateAffiliatePayout(affiliate.id, { payoutEmail: payoutEmail.trim(), payoutMethod: method })
+                  toast.success('Payout settings saved')
+                } catch (error) {
+                  toast.error(error instanceof Error ? error.message : 'Could not save payout settings')
+                  return
+                }
               }
               setEditing((v) => !v)
             }}

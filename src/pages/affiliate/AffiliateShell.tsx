@@ -3,6 +3,8 @@ import { Handshake, LogOut } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useStore } from '@/lib/store'
 import { StatusChip } from '@/components/bits'
+import { supabaseEnabled } from '@/lib/supabase'
+import { toast } from 'sonner'
 
 export type AffiliateView = 'dashboard' | 'referrals' | 'payouts' | 'resources'
 
@@ -56,7 +58,7 @@ export function AffiliateShell({ view, onNavigate, children, onSignedOut }: {
           <div className="ml-auto flex items-center gap-2.5 sm:ml-0">
             <span className="hidden max-w-[140px] truncate text-sm text-muted-foreground md:block">{affiliate?.name}</span>
             <button
-              onClick={() => { affiliateSignOut(); onSignedOut?.() }}
+              onClick={() => { void affiliateSignOut().then(() => onSignedOut?.()).catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Could not sign out')) }}
               title="Sign out"
               className="rounded-[3px] p-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
             >
@@ -68,7 +70,9 @@ export function AffiliateShell({ view, onNavigate, children, onSignedOut }: {
 
       <main className="mx-auto max-w-4xl px-4 py-7">
         <p role="note" className="mb-5 border border-[#ffbc95] bg-[#ffbc95]/15 px-4 py-3 text-sm text-[#7a4a20]">
-          Demo preview: data resets on refresh. Applications, referrals, and payouts are not real; no money is earned or sent.
+          {supabaseEnabled
+            ? 'Real account: profile and payout requests are saved securely. Referral sales and commissions are manually verified; no payment processor is connected.'
+            : 'Demo preview: data resets on refresh. Applications, referrals, and payouts are not real; no money is earned or sent.'}
         </p>
         {children}
       </main>

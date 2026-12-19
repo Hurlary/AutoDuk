@@ -5,11 +5,14 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { StatusChip } from '@/components/bits'
+import { supabaseEnabled } from '@/lib/supabase'
 
 export function AffiliateLogin({ onApply, onBack }: { onApply: () => void; onBack: () => void }) {
   const { affiliateSignIn, affiliates } = useStore()
-  const [email, setEmail] = useState('marcus@torqueandmiles.com')
+  const [email, setEmail] = useState(supabaseEnabled ? '' : 'marcus@torqueandmiles.com')
+  const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
   const demoAccounts = affiliates.slice(0, 4)
 
@@ -28,23 +31,37 @@ export function AffiliateLogin({ onApply, onBack }: { onApply: () => void; onBac
 
         <form
           className="space-y-4 border border-border bg-card p-6"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault()
-            if (!email.includes('@')) return setError('Enter the email you applied with.')
-            if (!affiliateSignIn(email)) return setError('No partner account found for that email.')
             setError('')
+            setSubmitting(true)
+            try {
+              await affiliateSignIn(email, password)
+            } catch (err) {
+              setError(err instanceof Error ? err.message : 'Could not sign in.')
+            } finally {
+              setSubmitting(false)
+            }
           }}
         >
           <div className="space-y-1.5">
             <Label htmlFor="af-email">Email address</Label>
-            <Input id="af-email" type="email" value={email} autoComplete="username"
+            <Input id="af-email" type="email" value={email} autoComplete="username" required
               onChange={(e) => setEmail(e.target.value)} className="rounded-[3px] bg-background" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="af-password">Password</Label>
+            <Input id="af-password" type="password" value={password} autoComplete="current-password"
+              onChange={(e) => setPassword(e.target.value)} required={supabaseEnabled}
+              className="rounded-[3px] bg-background" />
           </div>
           {error && (
             <p role="alert" className="border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
           )}
 
-          <Button type="submit" className="w-full rounded-[3px] font-semibold">Sign in</Button>
+          <Button type="submit" disabled={submitting} className="w-full rounded-[3px] font-semibold">
+            {submitting ? 'Signing in…' : 'Sign in'}
+          </Button>
 
           <div className="border-t border-border pt-3 text-center text-sm">
             Not a partner yet?{' '}
@@ -54,8 +71,8 @@ export function AffiliateLogin({ onApply, onBack }: { onApply: () => void; onBac
           </div>
         </form>
 
-        <div className="mt-4 border border-border bg-card p-4 text-[13px]">
-          <p className="micro-label mb-1.5">Demo sign-in — no password or real account verification</p>
+        {!supabaseEnabled && <div className="mt-4 border border-border bg-card p-4 text-[13px]">
+          <p className="micro-label mb-1.5">Demo accounts — no real authentication</p>
           {demoAccounts.map((a) => (
             <button
               key={a.id}
@@ -67,7 +84,7 @@ export function AffiliateLogin({ onApply, onBack }: { onApply: () => void; onBac
               <StatusChip status={a.status} />
             </button>
           ))}
-        </div>
+        </div>}
 
         <p className="mt-4 text-center">
           <button onClick={onBack} className="text-xs text-muted-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-primary">

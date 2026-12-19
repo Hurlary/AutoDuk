@@ -29,10 +29,21 @@ export interface NewClaimInput {
 export interface AffiliateApplyInput {
   name: string
   email: string
+  password: string
   channel: Affiliate['channel']
   company?: string
   payoutEmail: string
   payoutMethod: Affiliate['payoutMethod']
+}
+
+export interface AffiliateApplyResult {
+  requiresEmailConfirmation: boolean
+}
+
+export interface NewAffiliateReferral {
+  label: string
+  planId?: number
+  earned: number
 }
 
 export interface AffiliateStats {
@@ -52,8 +63,8 @@ interface Store {
   ready: boolean
   // staff session
   user: StaffUser | null
-  signIn: (email: string, role: 'admin' | 'agent') => void
-  signOut: () => void
+  signIn: (email: string, role: 'admin' | 'agent', password: string) => Promise<void>
+  signOut: () => Promise<void>
   // customer session
   customer: Customer | null
   customerSignIn: (email: string) => boolean
@@ -75,11 +86,11 @@ interface Store {
   payouts: Payout[]
   // affiliate session
   affiliate: Affiliate | null
-  affiliateSignIn: (email: string) => boolean
-  affiliateSignOut: () => void
-  applyAffiliate: (data: AffiliateApplyInput) => Affiliate
-  updateAffiliatePayout: (id: string, data: { payoutEmail: string; payoutMethod: Affiliate['payoutMethod'] }) => void
-  requestPayout: (affiliateId: string) => Payout | null
+  affiliateSignIn: (email: string, password: string) => Promise<void>
+  affiliateSignOut: () => Promise<void>
+  applyAffiliate: (data: AffiliateApplyInput) => Promise<AffiliateApplyResult>
+  updateAffiliatePayout: (id: string, data: { payoutEmail: string; payoutMethod: Affiliate['payoutMethod'] }) => Promise<void>
+  requestPayout: (affiliateId: string) => Promise<Payout | null>
   // staff actions
   moveLead: (id: string, status: LeadStatus) => void
   addLead: (lead: Omit<Lead, 'id' | 'createdAt' | 'notes' | 'status'>) => string
@@ -89,8 +100,9 @@ interface Store {
   assignClaim: (id: string, staffId: string | undefined) => void
   setTicketStatus: (id: string, status: TicketStatus) => void
   assignTicket: (id: string, staffId: string | undefined) => void
-  setAffiliateStatus: (id: string, status: AffiliateStatus) => void
-  setPayoutStatus: (id: string, status: PayoutStatus) => void
+  setAffiliateStatus: (id: string, status: AffiliateStatus) => Promise<void>
+  setPayoutStatus: (id: string, status: PayoutStatus) => Promise<void>
+  addAffiliateReferral: (affiliateId: string, data: NewAffiliateReferral) => Promise<Referral>
   // helpers
   customerById: (id: string) => Customer | undefined
   planById: (id: number) => Plan | undefined
@@ -114,14 +126,42 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [customers, setCustomers] = useState<Customer[]>(DEMO_CUSTOMERS)
   const [claims, setClaims] = useState<Claim[]>(DEMO_CLAIMS)
   const [tickets, setTickets] = useState<Ticket[]>(DEMO_TICKETS)
-  const [affiliates, setAffiliates] = useState<Affiliate[]>(DEMO_AFFILIATES)
-  const [referrals, setReferrals] = useState<Referral[]>(DEMO_REFERRALS)
-  const [payouts, setPayouts] = useState<Payout[]>(DEMO_PAYOUTS)
-  const [affiliateId, setAffiliateId] = useState<string | null>(null)
+  const [affiliates, setAffiliates] = useState<Affiliate[]>(supabaseEnabled ? [] : DEMO_AFFILIATES)
+  const [referrals, setReferrals] = useState<Referral[]>(supabaseEnabled ? [] : DEMO_REFERRALS)
+  const [payouts, setPayouts] = useState<Payout[]>(supabaseEnabled ? [] : DEMO_PAYOUTS)
+  const [affiliate, setAffiliate] = useState<Affiliate | null>(null)
   const refCodeRef = useRef<string | null>(null)
 
   const customer = customers.find((c) => c.id === customerId) ?? null
-  const affiliate = affiliates.find((a) => a.id === affiliateId) ?? null
+
+  const loadAffiliateAccount = useCallback(async (userId: string | null) => {
+    if (!supabase || !userId) {
+      setAffiliate(null)
+      setAffiliates([])
+      setReferrals([])
+      setPayouts([])
+      return
+    }
+
+    const { data, error } = await supabase.from('affiliates').select('*').eq('user_id', userId).maybeSingle()
+    if (error) throw error
+    if (!data) {
+      setAffiliate(null)
+      return
+    }
+
+    const account = camelize<Affiliate>(data)
+    setAffiliate(account)
+    setAffiliates([account])
+    const [referralRows, payoutRows] = await Promise.all([
+      supabase.from('referrals').select('*').eq('affiliate_id', account.id).order('created_at', { ascending: false }),
+      supabase.from('affiliate_payouts').select('*').eq('affiliate_id', account.id).order('requested_at', { ascending: false }),
+    ])
+    if (referralRows.error) throw referralRows.error
+    if (payoutRows.error) throw payoutRows.error
+    setReferrals(referralRows.data.map((row) => camelize<Referral>(row)))
+    setPayouts(payoutRows.data.map((row) => camelize<Payout>(row)))
+  }, [])
 
   // When Supabase env vars are present, hydrate from the real database.
   // Falls back to demo data if anything fails so the UI never dead-ends.
@@ -167,12 +207,70 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     })()
   }, [])
 
+  const loadStaffAffiliateData = useCallback(async () => {
+    if (!supabase) return
+    const [affiliateRows, referralRows, payoutRows] = await Promise.all([
+      supabase.from('affiliates').select('*').order('joined_at', { ascending: false }),
+      supabase.from('referrals').select('*').order('created_at', { ascending: false }),
+      supabase.from('affiliate_payouts').select('*').order('requested_at', { ascending: false }),
+    ])
+    if (affiliateRows.error) throw affiliateRows.error
+    if (referralRows.error) throw referralRows.error
+    if (payoutRows.error) throw payoutRows.error
+    setAffiliates(affiliateRows.data.map((row) => camelize<Affiliate>(row)))
+    setReferrals(referralRows.data.map((row) => camelize<Referral>(row)))
+    setPayouts(payoutRows.data.map((row) => camelize<Payout>(row)))
+  }, [])
+
+  useEffect(() => {
+    if (!supabaseEnabled || !supabase) return
+    let active = true
+    const syncSession = async (userId: string | null) => {
+      try {
+        if (userId) {
+          const { data: profile, error } = await supabase!.from('profiles')
+            .select('id, full_name, email, role').eq('id', userId).maybeSingle()
+          if (error) throw error
+          if (profile && (profile.role === 'admin' || profile.role === 'agent')) {
+            setUser({ id: profile.id, name: profile.full_name, email: profile.email, role: profile.role })
+            await loadStaffAffiliateData()
+          } else {
+            setUser(null)
+          }
+        } else {
+          setUser(null)
+        }
+        await loadAffiliateAccount(userId)
+      } catch (err) {
+        if (active) console.error('Could not load affiliate account', err)
+      }
+    }
+
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (error) throw error
+      return syncSession(data.session?.user.id ?? null)
+    }).catch((err) => {
+      if (active) console.error('Could not restore affiliate session', err)
+    })
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      window.setTimeout(() => {
+        if (active) void syncSession(session?.user.id ?? null)
+      }, 0)
+    })
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
+  }, [loadAffiliateAccount, loadStaffAffiliateData])
+
   // Referral link tracking: ?ref=CODE lands on the marketing site, records a
   // click, and is remembered so a later signup attributes back to the partner.
   useEffect(() => {
     if (!ready) return
     const code = new URLSearchParams(window.location.search).get('ref')
     if (!code) return
+    if (supabaseEnabled) return
     const aff = affiliates.find((a) => a.code.toLowerCase() === code.toLowerCase() && a.status === 'active')
     if (!aff) return
     refCodeRef.current = aff.code
@@ -191,11 +289,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   // ---------- staff auth (demo) ----------
-  const signIn = useCallback((email: string, role: 'admin' | 'agent') => {
+  const signIn = useCallback(async (email: string, role: 'admin' | 'agent', password: string) => {
+    if (supabaseEnabled && supabase) {
+      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+      if (error) throw error
+      const { data: profile, error: profileError } = await supabase.from('profiles')
+        .select('id, full_name, email, role').eq('id', data.user.id).maybeSingle()
+      if (profileError || !profile || (profile.role !== 'admin' && profile.role !== 'agent')) {
+        await supabase.auth.signOut()
+        throw profileError ?? new Error('This account is not authorized for staff access.')
+      }
+      if (profile.role !== role) {
+        await supabase.auth.signOut()
+        throw new Error(`This account has the ${profile.role} role.`)
+      }
+      setUser({ id: profile.id, name: profile.full_name, email: profile.email, role: profile.role })
+      try {
+        await loadStaffAffiliateData()
+      } catch (loadError) {
+        await supabase.auth.signOut()
+        setUser(null)
+        throw loadError
+      }
+      return
+    }
     const match = STAFF.find((s) => s.email === email && s.role === role)
     setUser(match ?? { id: role === 'admin' ? 'u1' : 'u2', name: role === 'admin' ? 'Dana Whitfield' : 'Marcus Cole', email, role })
+  }, [loadStaffAffiliateData])
+  const signOut = useCallback(async () => {
+    if (supabaseEnabled && supabase) {
+      const { error } = await supabase.auth.signOut()
+      if (error) throw error
+    }
+    setUser(null)
   }, [])
-  const signOut = useCallback(() => setUser(null), [])
 
   // ---------- customer auth + onboarding (demo) ----------
   const customerSignIn = useCallback((email: string): boolean => {
@@ -207,15 +334,56 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const customerSignOut = useCallback(() => setCustomerId(null), [])
 
   // ---------- affiliate auth + program (demo) ----------
-  const affiliateSignIn = useCallback((email: string): boolean => {
+  const affiliateSignIn = useCallback(async (email: string, password: string): Promise<void> => {
+    if (supabaseEnabled && supabase) {
+      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+      if (error) throw error
+      try {
+        await loadAffiliateAccount(data.user.id)
+        const { data: account } = await supabase.from('affiliates').select('id').eq('user_id', data.user.id).maybeSingle()
+        if (!account) throw new Error('No affiliate profile is linked to this account.')
+      } catch (err) {
+        await supabase.auth.signOut()
+        throw err
+      }
+      return
+    }
     const found = affiliates.find((a) => a.email.toLowerCase() === email.trim().toLowerCase())
-    if (!found) return false
-    setAffiliateId(found.id)
-    return true
-  }, [affiliates])
-  const affiliateSignOut = useCallback(() => setAffiliateId(null), [])
+    if (!found) throw new Error('No demo partner account found for that email.')
+    setAffiliate(found)
+  }, [affiliates, loadAffiliateAccount])
+  const affiliateSignOut = useCallback(async () => {
+    if (supabaseEnabled && supabase) {
+      const { error } = await supabase.auth.signOut()
+      if (error) throw error
+    }
+    setAffiliate(null)
+  }, [])
 
-  const applyAffiliate = useCallback((data: AffiliateApplyInput): Affiliate => {
+  const applyAffiliate = useCallback(async (data: AffiliateApplyInput): Promise<AffiliateApplyResult> => {
+    if (supabaseEnabled && supabase) {
+      const { data: authData, error } = await supabase.auth.signUp({
+        email: data.email.trim(),
+        password: data.password,
+        options: {
+          emailRedirectTo: window.location.origin + window.location.pathname,
+          data: {
+            account_type: 'affiliate',
+            full_name: data.name,
+            channel: data.channel,
+            company: data.company ?? '',
+            payout_email: data.payoutEmail,
+            payout_method: data.payoutMethod,
+          },
+        },
+      })
+      if (error) throw error
+      if (!authData.session) return { requiresEmailConfirmation: true }
+      if (!authData.user) throw new Error('Your account was created, but the user session was not returned.')
+      await loadAffiliateAccount(authData.user.id)
+      return { requiresEmailConfirmation: false }
+    }
+
     const code = `DUK-${data.name.split(' ')[0].replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, 8)}-${String(Math.floor(10 + Math.random() * 90))}`
     const a: Affiliate = {
       id: uid(), name: data.name, email: data.email, channel: data.channel,
@@ -224,17 +392,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       payoutEmail: data.payoutEmail, payoutMethod: data.payoutMethod, joinedAt: now(),
     }
     setAffiliates((as) => [a, ...as])
-    setAffiliateId(a.id)
-    return a
-  }, [])
+    setAffiliate(a)
+    return { requiresEmailConfirmation: false }
+  }, [loadAffiliateAccount])
 
-  const updateAffiliatePayout = useCallback((id: string, data: { payoutEmail: string; payoutMethod: Affiliate['payoutMethod'] }) => {
+  const updateAffiliatePayout = useCallback(async (id: string, data: { payoutEmail: string; payoutMethod: Affiliate['payoutMethod'] }) => {
+    if (supabaseEnabled && supabase) {
+      const { error } = await supabase.from('affiliates')
+        .update({ payout_email: data.payoutEmail, payout_method: data.payoutMethod }).eq('id', id)
+      if (error) throw error
+    }
     setAffiliates((as) => as.map((a) => (a.id === id ? { ...a, ...data } : a)))
+    setAffiliate((a) => a?.id === id ? { ...a, ...data } : a)
   }, [])
 
   const affiliateStats = useCallback((aid: string): AffiliateStats => {
     const mine = referrals.filter((r) => r.affiliateId === aid)
-    const clicks = mine.length
+    const clicks = supabaseEnabled ? 0 : mine.length
     const signups = mine.filter((r) => r.status !== 'clicked').length
     const converted = mine.filter((r) => r.status === 'converted')
     const churned = mine.filter((r) => r.status === 'churned').length
@@ -256,7 +430,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [referrals, payouts])
 
-  const requestPayout = useCallback((aid: string): Payout | null => {
+  const requestPayout = useCallback(async (aid: string): Promise<Payout | null> => {
+    if (supabaseEnabled && supabase) {
+      const { data, error } = await supabase.rpc('request_affiliate_payout')
+      if (error) throw error
+      const payout = camelize<Payout>(data)
+      setPayouts((ps) => [payout, ...ps])
+      return payout
+    }
     const stats = affiliateStats(aid)
     const aff = affiliates.find((a) => a.id === aid)
     if (!aff || aff.status !== 'active') return null
@@ -278,7 +459,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setCustomers((cs) => [c, ...cs])
     setCustomerId(c.id)
     // Attribute the signup to the referring affiliate, if any
-    if (refCodeRef.current) {
+    if (!supabaseEnabled && refCodeRef.current) {
       const aff = affiliates.find((a) => a.code === refCodeRef.current && a.status === 'active')
       if (aff) {
         const referral: Referral = {
@@ -423,14 +604,49 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [persist])
 
   // ---------- staff: affiliate program ----------
-  const setAffiliateStatus = useCallback((id: string, status: AffiliateStatus) => {
+  const setAffiliateStatus = useCallback(async (id: string, status: AffiliateStatus) => {
+    if (supabaseEnabled && supabase) {
+      const { error } = await supabase.from('affiliates').update({ status }).eq('id', id)
+      if (error) throw error
+    }
     setAffiliates((as) => as.map((a) => (a.id === id ? { ...a, status } : a)))
   }, [])
 
-  const setPayoutStatus = useCallback((id: string, status: PayoutStatus) => {
+  const setPayoutStatus = useCallback(async (id: string, status: PayoutStatus) => {
+    if (supabaseEnabled && supabase) {
+      const { error } = await supabase.from('affiliate_payouts')
+        .update({ status, paid_at: status === 'paid' ? now() : null }).eq('id', id)
+      if (error) throw error
+    }
     setPayouts((ps) => ps.map((p) => (p.id === id
       ? { ...p, status, paidAt: status === 'paid' ? now() : p.paidAt }
       : p)))
+  }, [])
+
+  const addAffiliateReferral = useCallback(async (affiliateId: string, data: NewAffiliateReferral): Promise<Referral> => {
+    const timestamp = now()
+    if (supabaseEnabled && supabase) {
+      const { data: row, error } = await supabase.from('referrals').insert({
+        affiliate_id: affiliateId,
+        label: data.label.trim(),
+        status: 'converted',
+        plan_id: data.planId ?? null,
+        earned: data.earned,
+        converted_at: timestamp,
+      }).select('*').single()
+      if (error) throw error
+      const referral = camelize<Referral>(row)
+      setReferrals((rows) => [referral, ...rows])
+      return referral
+    }
+
+    const referral: Referral = {
+      id: uid(), affiliateId, label: data.label.trim(), status: 'converted',
+      planId: data.planId, monthsPaid: 0, earned: data.earned,
+      createdAt: timestamp, convertedAt: timestamp,
+    }
+    setReferrals((rows) => [referral, ...rows])
+    return referral
   }, [])
 
   // ---------- helpers ----------
@@ -487,14 +703,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     affiliate, affiliateSignIn, affiliateSignOut, applyAffiliate, updateAffiliatePayout, requestPayout,
     moveLead, addLead, addLeadNote, assignLead,
     setClaimStatus, assignClaim, setTicketStatus, assignTicket,
-    setAffiliateStatus, setPayoutStatus,
+    setAffiliateStatus, setPayoutStatus, addAffiliateReferral,
     customerById, planById, staffById, affiliateById, affiliateStats, eligibilityFor, eligibilityForCustomer,
   }), [ready, user, signIn, signOut, customer, customerSignIn, customerSignOut,
     registerCustomer, updateCustomerProfile, addVehicle, submitClaim, addTicket,
     leads, customers, claims, tickets, affiliates, referrals, payouts,
     affiliate, affiliateSignIn, affiliateSignOut, applyAffiliate, updateAffiliatePayout, requestPayout,
     moveLead, addLead, addLeadNote, assignLead, setClaimStatus, assignClaim,
-    setTicketStatus, assignTicket, setAffiliateStatus, setPayoutStatus,
+    setTicketStatus, assignTicket, setAffiliateStatus, setPayoutStatus, addAffiliateReferral,
     customerById, planById, staffById, affiliateById, affiliateStats, eligibilityFor, eligibilityForCustomer])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

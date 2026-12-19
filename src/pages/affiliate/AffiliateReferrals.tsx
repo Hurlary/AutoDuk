@@ -1,6 +1,7 @@
 import { useStore, fmtDate } from '@/lib/store'
 import { COMMISSION_MONTHS, COMMISSION_RATE } from '@/lib/demo-data'
 import { EmptyState, StatusChip } from '@/components/bits'
+import { supabaseEnabled } from '@/lib/supabase'
 
 const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
@@ -17,8 +18,9 @@ export function AffiliateReferrals() {
       <div>
         <h1 className="text-[24px] font-semibold tracking-tight">Referrals</h1>
         <p className="mt-0.5 text-sm text-muted-foreground">
-          Every click, signup, and paying member attributed to your link. Converted referrals earn{' '}
-          {Math.round(COMMISSION_RATE * 100)}% of their plan for {COMMISSION_MONTHS} months.
+          {supabaseEnabled
+            ? `Verified referrals are entered by AutoDuk staff. Approved commissions follow the ${Math.round(COMMISSION_RATE * 100)}% / ${COMMISSION_MONTHS}-month program terms.`
+            : `Demo clicks and signups are temporary. Converted referrals are shown with illustrative ${Math.round(COMMISSION_RATE * 100)}% / ${COMMISSION_MONTHS}-month commissions.`}
         </p>
       </div>
 

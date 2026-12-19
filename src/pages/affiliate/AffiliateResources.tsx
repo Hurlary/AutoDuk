@@ -4,6 +4,7 @@ import { useStore } from '@/lib/store'
 import { COMMISSION_MONTHS, COMMISSION_RATE, PAYOUT_THRESHOLD, REF_BASE_URL } from '@/lib/demo-data'
 import { InfoBlock } from '@/components/bits'
 import { cn } from '@/lib/utils'
+import { supabaseEnabled } from '@/lib/supabase'
 
 function CopyBlock({ title, body, hint }: { title: string; body: string; hint?: string }) {
   const [copied, setCopied] = useState(false)
@@ -61,8 +62,9 @@ export function AffiliateResources() {
         </div>
         <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
           Print the URL behind a QR code for counters and invoices, or drop it straight into emails,
-          video descriptions, and social bios. The 30-day attribution described here is illustrative;
-          this demo does not record real clicks or referrals.
+          video descriptions, and social bios. {supabaseEnabled
+            ? 'Ask customers to share your partner code. Staff verifies referrals and records commissions; link clicks are not tracked automatically.'
+            : 'Demo mode does not record real clicks or referrals.'}
         </p>
       </section>
 
@@ -92,8 +94,8 @@ export function AffiliateResources() {
         <ul className="space-y-2 text-[13.5px] leading-relaxed text-foreground/80">
           {[
             `${ratePct}% of the referred customer's monthly plan, paid for their first ${COMMISSION_MONTHS} months.`,
-            `Payouts monthly on the 15th once your balance passes $${PAYOUT_THRESHOLD} — PayPal or ACH.`,
-            'Attribution: 30-day click window, last partner link clicked before signup wins.',
+            `Request a payout after your verified balance passes $${PAYOUT_THRESHOLD}; payment is manually reviewed and sent via PayPal or ACH.`,
+            'Attribution: customers share your partner code; staff manually verifies qualifying sales.',
             'If a referral cancels, commission stops that month. Months already paid are never clawed back.',
             'No self-referrals, no paid ads on the AutoDuk brand name, no cookie-stuffing. Violations suspend the account.',
           ].map((t) => (

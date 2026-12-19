@@ -2,8 +2,11 @@ import { useMemo, useState } from 'react'
 import { useStore, fmtDate } from '@/lib/store'
 import { EmptyState, Kpi, PageHeader, StatusChip } from '@/components/bits'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import type { Affiliate } from '@/types'
 import { toast } from 'sonner'
+import { supabaseEnabled } from '@/lib/supabase'
 
 const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
@@ -17,9 +20,13 @@ const CHANNEL_LABELS: Record<Affiliate['channel'], string> = {
 
 export function AffiliatesPage() {
   const {
-    affiliates, payouts, affiliateStats, setAffiliateStatus, setPayoutStatus,
+    affiliates, payouts, plans, affiliateStats, setAffiliateStatus, setPayoutStatus, addAffiliateReferral,
   } = useStore()
   const [expanded, setExpanded] = useState<string | null>(null)
+  const [referralAffiliate, setReferralAffiliate] = useState('')
+  const [referralLabel, setReferralLabel] = useState('')
+  const [referralPlan, setReferralPlan] = useState('')
+  const [referralEarned, setReferralEarned] = useState('')
 
   const stats = useMemo(() => {
     const active = affiliates.filter((a) => a.status === 'active')
@@ -31,6 +38,46 @@ export function AffiliatesPage() {
   }, [affiliates, payouts, affiliateStats])
 
   const applications = affiliates.filter((a) => a.status === 'pending')
+
+  const updateAffiliate = async (id: string, status: Affiliate['status'], successMessage: string) => {
+    try {
+      await setAffiliateStatus(id, status)
+      toast.success(successMessage)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not update partner status')
+    }
+  }
+
+  const updatePayout = async (id: string, status: 'processing' | 'paid', successMessage?: string) => {
+    try {
+      await setPayoutStatus(id, status)
+      if (successMessage) toast.success(successMessage)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not update payout')
+    }
+  }
+
+  const recordVerifiedReferral = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const earned = Number(referralEarned)
+    if (!referralAffiliate || referralLabel.trim().length < 2 || !Number.isFinite(earned) || earned < 0) {
+      toast.error('Choose a partner, enter a label, and provide a valid commission amount')
+      return
+    }
+    try {
+      await addAffiliateReferral(referralAffiliate, {
+        label: referralLabel.trim(),
+        planId: referralPlan ? Number(referralPlan) : undefined,
+        earned: Math.round(earned * 100) / 100,
+      })
+      setReferralLabel('')
+      setReferralPlan('')
+      setReferralEarned('')
+      toast.success('Verified referral recorded')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not record referral')
+    }
+  }
 
   return (
     <div>
@@ -57,11 +104,11 @@ export function AffiliatesPage() {
                   <p className="tnum text-xs text-muted-foreground">{a.email} · {CHANNEL_LABELS[a.channel]} · applied {fmtDate(a.joinedAt)}</p>
                 </div>
                 <Button size="sm" className="rounded-[3px] font-semibold"
-                  onClick={() => { setAffiliateStatus(a.id, 'active'); toast.success(`${a.name} approved — link ${a.code} is live`) }}>
+                  onClick={() => { void updateAffiliate(a.id, 'active', `${a.name} approved — link ${a.code} is live`) }}>
                   Approve
                 </Button>
                 <Button size="sm" variant="secondary" className="rounded-[3px]"
-                  onClick={() => { setAffiliateStatus(a.id, 'suspended'); toast(`${a.name}'s application declined`) }}>
+                  onClick={() => { void updateAffiliate(a.id, 'suspended', `${a.name}'s application declined`) }}>
                   Decline
                 </Button>
               </li>
@@ -69,6 +116,47 @@ export function AffiliatesPage() {
           </ul>
         </section>
       )}
+
+      <section className="mt-6 border border-border bg-card p-5">
+        <h2 className="text-[15px] font-semibold">Record a verified referral</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Enter sales only after verifying payment. Use a non-identifying label—do not put customer names or emails here. Commission totals are entered manually until payment webhooks are connected.
+        </p>
+        <form className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(event) => { void recordVerifiedReferral(event) }}>
+          <div className="space-y-1.5">
+            <Label htmlFor="ref-affiliate">Partner</Label>
+            <select id="ref-affiliate" required value={referralAffiliate} onChange={(event) => setReferralAffiliate(event.target.value)}
+              className="h-10 w-full rounded-[3px] border border-input bg-background px-3 text-sm">
+              <option value="">Select partner</option>
+              {affiliates.filter((a) => a.status === 'active').map((a) => <option key={a.id} value={a.id}>{a.name} · {a.code}</option>)}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ref-label">Referral label (no PII)</Label>
+            <Input id="ref-label" required minLength={2} maxLength={80} value={referralLabel}
+              onChange={(event) => setReferralLabel(event.target.value)} placeholder="Verified sale · Dec 2026" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ref-plan">Plan</Label>
+            <select id="ref-plan" value={referralPlan} onChange={(event) => setReferralPlan(event.target.value)}
+              className="h-10 w-full rounded-[3px] border border-input bg-background px-3 text-sm">
+              <option value="">Not specified</option>
+              {plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name}</option>)}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ref-earned">Verified commission earned ($)</Label>
+            <Input id="ref-earned" required type="number" min="0" step="0.01" value={referralEarned}
+              onChange={(event) => setReferralEarned(event.target.value)} placeholder="0.00" />
+          </div>
+          <div className="sm:col-span-2 lg:col-span-4">
+            <Button type="submit" disabled={!affiliates.some((a) => a.status === 'active')} className="rounded-[3px] font-semibold">
+              Record verified sale
+            </Button>
+          </div>
+        </form>
+        {!supabaseEnabled && <p className="mt-3 text-xs text-[#7a4a20]">Preview mode: recorded data will be lost on refresh.</p>}
+      </section>
 
       {/* Payout requests */}
       <section className="mt-6 border border-border bg-card">
@@ -90,13 +178,13 @@ export function AffiliatesPage() {
                   <StatusChip status={p.status} />
                   {p.status === 'pending' && (
                     <Button size="sm" variant="secondary" className="rounded-[3px]"
-                      onClick={() => setPayoutStatus(p.id, 'processing')}>
+                      onClick={() => { void updatePayout(p.id, 'processing') }}>
                       Mark processing
                     </Button>
                   )}
                   {p.status === 'processing' && (
                     <Button size="sm" className="rounded-[3px] font-semibold"
-                      onClick={() => { setPayoutStatus(p.id, 'paid'); toast.success(`Payout of ${money(p.amount)} marked as paid`) }}>
+                      onClick={() => { void updatePayout(p.id, 'paid', `Payout of ${money(p.amount)} marked as paid`) }}>
                       Mark paid
                     </Button>
                   )}
@@ -119,7 +207,7 @@ export function AffiliatesPage() {
                 <th className="px-5 py-2.5"><span className="micro-label">Partner</span></th>
                 <th className="px-4 py-2.5"><span className="micro-label">Code</span></th>
                 <th className="px-4 py-2.5"><span className="micro-label">Status</span></th>
-                <th className="px-4 py-2.5"><span className="micro-label">Clicks</span></th>
+                <th className="px-4 py-2.5"><span className="micro-label">{supabaseEnabled ? 'Clicks*' : 'Clicks'}</span></th>
                 <th className="px-4 py-2.5"><span className="micro-label">Conversions</span></th>
                 <th className="px-4 py-2.5"><span className="micro-label">Earned</span></th>
                 <th className="px-4 py-2.5"><span className="micro-label">Balance</span></th>
@@ -146,26 +234,26 @@ export function AffiliatesPage() {
                     </td>
                     <td className="tnum px-4 py-3 text-xs">{a.code}</td>
                     <td className="px-4 py-3"><StatusChip status={a.status} /></td>
-                    <td className="tnum px-4 py-3">{s.clicks}</td>
+                    <td className="tnum px-4 py-3">{supabaseEnabled ? '—' : s.clicks}</td>
                     <td className="tnum px-4 py-3">{s.conversions}</td>
                     <td className="tnum px-4 py-3">{money(s.earnedTotal)}</td>
                     <td className="tnum px-4 py-3">{money(s.availableBalance)}</td>
                     <td className="px-4 py-3 text-right">
                       {a.status === 'pending' && (
                         <Button size="sm" className="rounded-[3px] font-semibold"
-                          onClick={() => { setAffiliateStatus(a.id, 'active'); toast.success(`${a.name} approved`) }}>
+                          onClick={() => { void updateAffiliate(a.id, 'active', `${a.name} approved`) }}>
                           Approve
                         </Button>
                       )}
                       {a.status === 'active' && (
                         <Button size="sm" variant="secondary" className="rounded-[3px]"
-                          onClick={() => { setAffiliateStatus(a.id, 'suspended'); toast(`${a.name} suspended — link paused`) }}>
+                          onClick={() => { void updateAffiliate(a.id, 'suspended', `${a.name} suspended — link paused`) }}>
                           Suspend
                         </Button>
                       )}
                       {a.status === 'suspended' && (
                         <Button size="sm" variant="secondary" className="rounded-[3px]"
-                          onClick={() => { setAffiliateStatus(a.id, 'active'); toast.success(`${a.name} reinstated`) }}>
+                          onClick={() => { void updateAffiliate(a.id, 'active', `${a.name} reinstated`) }}>
                           Reinstate
                         </Button>
                       )}
@@ -176,6 +264,7 @@ export function AffiliatesPage() {
             </tbody>
           </table>
         )}
+        {supabaseEnabled && <p className="border-t border-border px-5 py-3 text-xs text-muted-foreground">* Click tracking is not connected; referral sales are entered manually after verification.</p>}
       </section>
     </div>
   )

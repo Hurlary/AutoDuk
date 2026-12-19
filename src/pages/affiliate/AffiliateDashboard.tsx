@@ -5,6 +5,7 @@ import { REF_BASE_URL } from '@/lib/demo-data'
 import { Kpi, StatusChip } from '@/components/bits'
 import { cn } from '@/lib/utils'
 import type { AffiliateView } from './AffiliateShell'
+import { supabaseEnabled } from '@/lib/supabase'
 
 const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
@@ -35,9 +36,13 @@ export function AffiliateDashboard({ onNavigate }: { onNavigate: (v: AffiliateVi
   }
 
   const funnel = [
-    { label: 'Clicks', count: stats.clicks, pct: 100 },
-    { label: 'Sign-ups', count: stats.signups, pct: stats.clicks ? (stats.signups / stats.clicks) * 100 : 0 },
-    { label: 'Paying members', count: stats.conversions, pct: stats.clicks ? (stats.conversions / stats.clicks) * 100 : 0 },
+    ...(supabaseEnabled
+      ? [{ label: 'Verified referrals', count: stats.conversions, pct: stats.conversions ? 100 : 0 }]
+      : [
+          { label: 'Clicks', count: stats.clicks, pct: 100 },
+          { label: 'Sign-ups', count: stats.signups, pct: stats.clicks ? (stats.signups / stats.clicks) * 100 : 0 },
+          { label: 'Paying members', count: stats.conversions, pct: stats.clicks ? (stats.conversions / stats.clicks) * 100 : 0 },
+        ]),
   ]
 
   return (
@@ -88,7 +93,9 @@ export function AffiliateDashboard({ onNavigate }: { onNavigate: (v: AffiliateVi
           </button>
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
-          Demo tracking stays in browser memory and is cleared on refresh; no real referrals are recorded.
+          {supabaseEnabled
+            ? 'Give customers your partner code. Verified referrals are added to this account by AutoDuk staff.'
+            : 'Demo tracking stays in browser memory and is cleared on refresh; no real referrals are recorded.'}
         </p>
       </section>
 
@@ -97,7 +104,11 @@ export function AffiliateDashboard({ onNavigate }: { onNavigate: (v: AffiliateVi
         <Kpi label="Available balance" value={money(stats.availableBalance)} sub={`$25 minimum to request payout`} />
         <Kpi label="Monthly recurring" value={money(stats.monthlyRecurring)} sub="from active referrals" />
         <Kpi label="Earned to date" value={money(stats.earnedTotal)} sub={`${money(stats.paidOut)} already paid out`} />
-        <Kpi label="Conversion" value={`${(stats.conversionRate * 100).toFixed(0)}%`} sub={`${stats.conversions} of ${stats.clicks} clicks joined`} />
+        <Kpi
+          label={supabaseEnabled ? 'Verified referrals' : 'Conversion'}
+          value={supabaseEnabled ? String(stats.conversions) : `${(stats.conversionRate * 100).toFixed(0)}%`}
+          sub={supabaseEnabled ? 'entered by staff after verification' : `${stats.conversions} of ${stats.clicks} clicks joined`}
+        />
       </div>
 
       <div className="grid gap-5 md:grid-cols-5">

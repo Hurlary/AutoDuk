@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
+import { supabaseEnabled } from '@/lib/supabase'
 
 export function LoginPage({ onBack }: { onBack: () => void }) {
   const { signIn, staff } = useStore()
@@ -13,19 +14,27 @@ export function LoginPage({ onBack }: { onBack: () => void }) {
   const [password, setPassword] = useState('')
   const [role, setRole] = useState<'admin' | 'agent'>('admin')
   const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!email.includes('@')) {
       setError('Enter a valid staff email address.')
       return
     }
-    if (password.length > 0 && password.length < 6) {
-      setError('Password must be at least 6 characters.')
+    if (supabaseEnabled && password.length === 0) {
+      setError('Enter your staff password.')
       return
     }
     setError('')
-    signIn(email, role)
+    setSubmitting(true)
+    try {
+      await signIn(email, role, password)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not sign in.')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -90,23 +99,25 @@ export function LoginPage({ onBack }: { onBack: () => void }) {
             </p>
           )}
 
-          <Button type="submit" className="w-full rounded-[3px] font-semibold">
+          <Button type="submit" disabled={submitting} className="w-full rounded-[3px] font-semibold">
             Sign in
           </Button>
 
-          <div className="border-t border-border pt-3 text-[13px] text-muted-foreground">
-            <p className="micro-label mb-1.5">Demo staff accounts</p>
+          {!supabaseEnabled && <div className="border-t border-border pt-3 text-[13px] text-muted-foreground">
+            <p className="micro-label mb-1.5">Demo staff accounts — no real authentication</p>
             {staff.map((s) => (
               <div key={s.id} className="flex justify-between py-0.5">
                 <span className="tnum text-xs">{s.email}</span>
                 <span className="capitalize">{s.role}</span>
               </div>
             ))}
-          </div>
+          </div>}
         </form>
 
         <p className="mt-4 text-center text-xs text-muted-foreground">
-          Customer portal access is separate. Staff accounts are created by invite only.
+          {supabaseEnabled
+            ? 'Staff accounts must be created and assigned a role by an administrator.'
+            : 'Customer portal access is separate. Staff accounts are created by invite only.'}
         </p>
         <p className="mt-2 text-center">
           <button onClick={onBack} className="text-xs text-muted-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-primary">

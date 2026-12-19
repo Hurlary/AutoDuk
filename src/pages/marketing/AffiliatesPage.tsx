@@ -2,6 +2,7 @@ import { Reveal } from '@/components/reveal'
 import { SquaresMark } from '@/components/bits'
 import { useStore } from '@/lib/store'
 import { COMMISSION_MONTHS, COMMISSION_RATE, PAYOUT_THRESHOLD } from '@/lib/demo-data'
+import { supabaseEnabled } from '@/lib/supabase'
 
 export function AffiliatesPage({ onApply, onPartnerSignIn }: {
   onApply: () => void
@@ -13,7 +14,9 @@ export function AffiliatesPage({ onApply, onPartnerSignIn }: {
   return (
     <div className="mx-auto max-w-6xl px-5 pt-14 md:pt-20">
       <p role="note" className="mb-8 border border-[#ffbc95] bg-[#ffbc95]/15 px-4 py-3 text-sm text-[#7a4a20]">
-        Demo preview only: applications, referrals, and commissions are illustrative. Nothing is submitted, saved, or paid.
+        {supabaseEnabled
+          ? 'Partner accounts are real. Referrals are verified and recorded manually by AutoDuk staff; commissions and payouts are not automated.'
+          : 'Preview only: connect Supabase before accepting applications. Referral and commission figures are illustrative; nothing is saved or paid.'}
       </p>
       <Reveal>
         <p className="micro-label">Affiliate program</p>
@@ -23,7 +26,7 @@ export function AffiliatesPage({ onApply, onPartnerSignIn }: {
         <p className="mt-5 max-w-xl text-[15.5px] leading-relaxed text-foreground/70">
           Every customer who joins through your link pays you {ratePct}% of their plan — every
           month, for their first {COMMISSION_MONTHS} months. No caps, no codes to remember,
-          payouts are shown here as a product preview only.
+          verified sales are recorded by staff and payouts are manually reviewed.
         </p>
         <div className="mt-7 flex flex-wrap items-center gap-4">
           <button
@@ -45,8 +48,8 @@ export function AffiliatesPage({ onApply, onPartnerSignIn }: {
       <div className="mt-16 grid gap-px overflow-hidden rounded-[3px] border border-foreground/10 bg-foreground/10 sm:grid-cols-3">
         {[
           ['01', 'Share your link', 'Get a personal referral link and ready-made assets the day you’re approved. Put it in your newsletter, on the counter, in your email signature.'],
-          ['02', 'They get covered', 'Anyone who picks a plan within 30 days of clicking is attributed to you — automatically, no promo codes to fumble.'],
-          ['03', 'You get paid', `${ratePct}% of their monthly plan hits your balance each month for a year. Payouts on the 15th via PayPal or ACH, $${PAYOUT_THRESHOLD} minimum.`],
+          ['02', 'We verify the referral', 'Ask customers to share your partner code at signup. AutoDuk staff verifies the sale and records eligible commissions in your account.'],
+          ['03', 'Request your payout', `${ratePct}% of verified plan payments can be credited for up to ${COMMISSION_MONTHS} months. Request a payout at $${PAYOUT_THRESHOLD}; payment is sent manually after review.`],
         ].map(([n, t, body], i) => (
           <Reveal key={n} delay={i * 90}>
             <div className="h-full bg-card p-6">
@@ -126,10 +129,10 @@ export function AffiliatesPage({ onApply, onPartnerSignIn }: {
             <dl className="mt-5 space-y-4 text-[14px]">
               {[
                 ['Commission', `${ratePct}% of the referred plan, monthly, for ${COMMISSION_MONTHS} months from their first payment.`],
-                ['Attribution', '30-day click window. Last partner link clicked before signup wins.'],
-                ['Payouts', `Monthly on the 15th once your balance passes $${PAYOUT_THRESHOLD}. PayPal or ACH.`],
-                ['Churn', 'If a referral cancels, commission stops the same month. No clawbacks on months already paid.'],
-                ['Approval', 'Applications are reviewed within 2 business days. Your link activates on approval.'],
+                ['Attribution', 'Customers share your code; staff verifies and records qualifying sales. Automated click attribution is not active.'],
+                ['Payouts', `Request a payout once your verified balance passes $${PAYOUT_THRESHOLD}. PayPal or ACH is paid manually after review.`],
+                ['Churn', 'Staff updates referral status and commission records when a customer cancels.'],
+                ['Approval', 'Applications are reviewed by AutoDuk staff. Your link activates after approval.'],
               ].map(([t, d]) => (
                 <div key={t} className="border-t border-foreground/10 pt-3.5 first:border-t-0 first:pt-0">
                   <dt className="text-[12.5px] font-semibold uppercase tracking-[0.07em] text-muted-foreground">{t}</dt>

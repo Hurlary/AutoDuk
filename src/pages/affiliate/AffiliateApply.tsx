@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from 'sonner'
+import { supabaseEnabled } from '@/lib/supabase'
 
 const CHANNELS: { id: Affiliate['channel']; label: string }[] = [
   { id: 'insurance_agent', label: 'Insurance agent / broker' },
@@ -21,10 +22,12 @@ export function AffiliateApply({ onSignIn, onBack }: { onSignIn: () => void; onB
   const { applyAffiliate } = useStore()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [channel, setChannel] = useState<Affiliate['channel']>('content_creator')
   const [company, setCompany] = useState('')
   const [payoutEmail, setPayoutEmail] = useState('')
   const [payoutMethod, setPayoutMethod] = useState<Affiliate['payoutMethod']>('paypal')
+  const [submitting, setSubmitting] = useState(false)
 
   const ratePct = Math.round(COMMISSION_RATE * 100)
 
@@ -45,24 +48,44 @@ export function AffiliateApply({ onSignIn, onBack }: { onSignIn: () => void; onB
 
         <form
           className="space-y-4 border border-border bg-card p-6"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault()
             if (name.trim().length < 2) return toast.error('Enter your full name')
             if (!email.includes('@')) return toast.error('Enter a valid email address')
+            if (supabaseEnabled && password.length < 10) return toast.error('Use a password with at least 10 characters')
             if (!payoutEmail.includes('@')) return toast.error('Enter a valid payout email')
-            const a = applyAffiliate({
-              name: name.trim(), email: email.trim(), channel,
-              company: company.trim() || undefined,
-              payoutEmail: payoutEmail.trim(), payoutMethod,
-            })
-            toast.success('Demo application added', {
-              description: `${a.name.split(' ')[0]}'s sample account exists only until this page is refreshed.`,
-            })
+            setSubmitting(true)
+            try {
+              const result = await applyAffiliate({
+                name: name.trim(), email: email.trim(), password, channel,
+                company: company.trim() || undefined,
+                payoutEmail: payoutEmail.trim(), payoutMethod,
+              })
+              if (result.requiresEmailConfirmation) {
+                toast.success('Check your email to confirm your account')
+              } else if (supabaseEnabled) {
+                toast.success('Application submitted', { description: 'Your partner account is pending staff review.' })
+              } else {
+                toast.success('Demo application added', {
+                  description: 'This sample account exists only until the page is refreshed.',
+                })
+              }
+            } catch (error) {
+              toast.error(error instanceof Error ? error.message : 'Could not submit the application')
+            } finally {
+              setSubmitting(false)
+            }
           }}
         >
-          <p role="note" className="border border-[#ffbc95] bg-[#ffbc95]/15 px-3 py-2.5 text-sm text-[#7a4a20]">
-            Demo only: this form does not submit or save an application. Use fictional details—do not enter real personal or payout information.
-          </p>
+          {supabaseEnabled ? (
+            <p role="note" className="border border-border bg-secondary px-3 py-2.5 text-sm text-muted-foreground">
+              Applications are saved securely and require email confirmation and staff approval. Payouts are manually reviewed; commissions are not yet connected to payment verification.
+            </p>
+          ) : (
+            <p role="note" className="border border-[#ffbc95] bg-[#ffbc95]/15 px-3 py-2.5 text-sm text-[#7a4a20]">
+              Preview only: connect the Supabase backend before accepting real applications. Do not enter real personal or payout information here.
+            </p>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -75,6 +98,14 @@ export function AffiliateApply({ onSignIn, onBack }: { onSignIn: () => void; onB
               <Input id="ap-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)}
                 autoComplete="email" placeholder="you@example.com" className="rounded-[3px] bg-background" />
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="ap-password">Create password</Label>
+            <Input id="ap-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password" minLength={10} required={supabaseEnabled}
+              placeholder={supabaseEnabled ? 'At least 10 characters' : 'Not used in preview mode'}
+              className="rounded-[3px] bg-background" />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -119,12 +150,14 @@ export function AffiliateApply({ onSignIn, onBack }: { onSignIn: () => void; onB
             </div>
           </div>
 
-          <Button type="submit" className="w-full rounded-[3px] font-semibold">Submit application</Button>
+          <Button type="submit" disabled={submitting} className="w-full rounded-[3px] font-semibold">
+            {submitting ? 'Submitting…' : 'Submit application'}
+          </Button>
 
           <p className="text-center text-xs leading-relaxed text-muted-foreground">
-            In a live program, applications would be reviewed within 2 business days. The terms shown
-            here — {ratePct}% for {COMMISSION_MONTHS} months, 30-day click attribution, no self-referrals —
-            are illustrative only.
+            {supabaseEnabled
+              ? `Applications are reviewed by the AutoDuk team. The ${ratePct}% commission and ${COMMISSION_MONTHS}-month term are program terms; commissions are entered after sales are verified.`
+              : `The ${ratePct}% commission and ${COMMISSION_MONTHS}-month term shown here are illustrative until the live backend is connected.`}
           </p>
 
           <div className="border-t border-border pt-3 text-center text-sm">

@@ -9,7 +9,7 @@ Internal CRM for AutoDuk's auto-insurance deductible subscription business — l
 - **Customers** — plans, tenure, vehicles, claim history; syncs from Stripe webhooks
 - **Claims** — review queue with automatic eligibility checks (3-month tenure + 1 claim / 12 months), document list, approve / deny / request-info with audit timeline
 - **Support** — shared inbox for contact-form tickets with assignment and status
-- **Affiliate program** — public program page with commission table and application form; partner portal (referral link with copy, click → signup → conversion funnel, referral ledger, payout requests + history, ready-made copy assets); staff console for approvals, suspensions, and the payout queue. Referral links (`?ref=CODE`) track clicks and attribute signups automatically. Commission: 30% of the referred plan for 12 months, $25 payout minimum.
+- **Affiliate program** — Supabase-authenticated partner accounts, private partner records, staff approval, payout preferences, verified-referral ledger, and balance-checked payout requests. Sales and commissions are manually verified/recorded; automated click attribution and payment processing are not connected.
 
 ## Stack
 
@@ -22,20 +22,31 @@ npm install
 npm run dev
 ```
 
-## Connect the real database
+## Connect Supabase for live accounts
 
 1. Create a project at supabase.com
-2. Run `supabase/schema.sql` in the SQL editor
-3. Create a private Storage bucket named `claim-docs`
-4. `cp .env.example .env` and fill in `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`
-5. Restart the dev server — the console hydrates from Supabase automatically
+2. In the SQL editor, run `supabase/schema.sql`, then `supabase/affiliate-portal.sql`.
+3. Keep Supabase email confirmation enabled and set the site's URL/redirect URL to the deployed site.
+4. Create an administrator user in Supabase Auth, then assign its profile a staff role:
 
-Without env vars the app runs in **demo mode** with sample data that resets on reload.
+   ```sql
+   insert into public.profiles (id, full_name, email, role)
+   select id, 'AutoDuk Admin', email, 'admin'
+   from auth.users
+   where email = 'YOUR_ADMIN_EMAIL'
+   on conflict (id) do update set role = 'admin';
+   ```
 
-The affiliate program is a frontend-only demo. Applications, referral activity, and
-payout changes stay in browser memory and reset on refresh; they are not saved to
-Supabase, no real applications are submitted, and no commissions or payouts are
-processed. Use fictional details only. Stripe payment webhooks are not integrated.
+5. Copy `.env.example` to `.env` for local work and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from Supabase project settings.
+6. Never put a Supabase service-role key in the site, `.env`, or GitHub Actions. Only the public anon key belongs in this browser app; database access is restricted by RLS.
+
+Without those two Vite variables, the site deliberately stays in demo mode and does not accept real partner applications. Staff sign-in requires a Supabase Auth user with an `admin` or `agent` profile.
+
+### Affiliate program: what is and is not live
+
+With Supabase configured, partner registration, email confirmation, sign-in, private account data, staff approval, verified referral entry, payout requests, and payout status persist in the database. Staff can record an eligible sale in the Affiliates console after verifying payment; partners request payouts from their verified balance, and staff mark them paid after sending money manually.
+
+The site does **not** yet track link clicks or automatically match customer signups/payments to referral codes. The existing customer signup is not a real paid checkout. Stripe webhooks (or equivalent payment-provider integration), recurring commission/refund/cancellation handling, fraud controls, and automatic payouts are future work. Until then, verify sales outside the portal and enter commissions manually. Have the program terms reviewed before accepting partners.
 
 ## Deploy to GitHub Pages
 
@@ -59,8 +70,17 @@ Then in the GitHub repo:
 2. Push (or re-run the workflow) — the site goes live at
    `https://<your-username>.github.io/<repo-name>/`
 
-**Live data (optional):** without Supabase the deployed site runs in demo mode
-(data resets on reload). To run against the real database, add
-`VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` under
-**Settings → Secrets and variables → Actions** — the next deploy picks them up
-automatically.
+**Live data:** add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` under
+**Settings → Secrets and variables → Actions**. The next deploy builds with the
+public anon key; RLS is what protects private records.
+
+### GoDaddy static hosting
+
+Build the site with the Supabase variables configured in a local `.env` file:
+
+```bash
+npm ci
+npm run build
+```
+
+Upload the **contents** of `dist/` to the GoDaddy hosting document root (commonly `public_html`). After future code changes, rebuild and upload `dist/` again. The GoDaddy domain/DNS is configured separately and can point to that hosting account later.

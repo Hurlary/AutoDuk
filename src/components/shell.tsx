@@ -7,6 +7,7 @@ import { useStore } from '@/lib/store'
 import { supabaseEnabled } from '@/lib/supabase'
 import { SquaresMark } from '@/components/bits'
 import type { View } from '@/App'
+import { toast } from 'sonner'
 
 const NAV: { id: View; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -86,7 +87,7 @@ export function AppShell({ view, onNavigate, children, onSignedOut }: { view: Vi
               <div className="text-[11px] capitalize text-[#96908c]">{user?.role}</div>
             </div>
             <button
-              onClick={() => { signOut(); onSignedOut?.() }}
+              onClick={() => { void signOut().then(() => onSignedOut?.()).catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Could not sign out')) }}
               title="Sign out"
               className="rounded-[3px] p-1.5 text-[#96908c] transition-colors hover:bg-white/10 hover:text-[#faf6ef] focus-visible:outline-2 focus-visible:outline-primary"
             >
@@ -111,7 +112,7 @@ export function AppShell({ view, onNavigate, children, onSignedOut }: { view: Vi
             {item.label}
           </button>
         ))}
-        <button onClick={() => { signOut(); onSignedOut?.() }} className="ml-auto p-1.5 text-[#96908c]" title="Sign out">
+        <button onClick={() => { void signOut().then(() => onSignedOut?.()).catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Could not sign out')) }} className="ml-auto p-1.5 text-[#96908c]" title="Sign out">
           <LogOut className="h-4 w-4" />
         </button>
       </div>
